@@ -110,10 +110,14 @@ func TestParseParamAttributes(t *testing.T) {
 	require.NotNil(t, param.Schema)
 	assert.Equal(t, []interface{}{"A", "B", "C"}, param.Schema.Enum)
 	assert.Equal(t, "A", param.Schema.Default)
-	assert.Equal(t, float64(1), param.Schema.Minimum)
-	assert.Equal(t, float64(10), param.Schema.Maximum)
-	assert.Equal(t, uint(1), param.Schema.MinLength)
-	assert.Equal(t, uint(5), param.Schema.MaxLength)
+	require.NotNil(t, param.Schema.Minimum)
+	assert.Equal(t, float64(1), *param.Schema.Minimum)
+	require.NotNil(t, param.Schema.Maximum)
+	assert.Equal(t, float64(10), *param.Schema.Maximum)
+	require.NotNil(t, param.Schema.MinLength)
+	assert.Equal(t, uint(1), *param.Schema.MinLength)
+	require.NotNil(t, param.Schema.MaxLength)
+	assert.Equal(t, uint(5), *param.Schema.MaxLength)
 	assert.Equal(t, "email", param.Schema.Format)
 	assert.Equal(t, "form", param.Style)
 	require.NotNil(t, param.Explode)
@@ -192,4 +196,49 @@ func TestContentTypeHelpers(t *testing.T) {
 	op.Produce = []string{"text/plain"}
 	assert.Equal(t, "text/xml", contentTypeForRequest(op))
 	assert.Equal(t, "text/plain", contentTypeForResponse(op))
+}
+
+func TestParseParamZeroBounds(t *testing.T) {
+	p := &parser{}
+	op := &oas.OperationObject{}
+
+	err := p.parseParamComment("pkg", "pkg", op,
+		`offset query int32 false "offset" minimum(0) maximum(0) minlength(0) maxlength(0)`)
+	require.NoError(t, err)
+	require.Len(t, op.Parameters, 1)
+
+	s := op.Parameters[0].Schema
+	require.NotNil(t, s)
+	assert.Equal(t, "int32", s.Format)
+	require.NotNil(t, s.Minimum)
+	assert.Equal(t, float64(0), *s.Minimum)
+	require.NotNil(t, s.Maximum)
+	assert.Equal(t, float64(0), *s.Maximum)
+	require.NotNil(t, s.MinLength)
+	assert.Equal(t, uint(0), *s.MinLength)
+	require.NotNil(t, s.MaxLength)
+	assert.Equal(t, uint(0), *s.MaxLength)
+}
+
+func TestParseAnyBodyAndResponse(t *testing.T) {
+	mockSchema := new(MockSchemaParser)
+	mockSchema.On("RegisterType", "pkg", "pkg", "any").Return("any", nil)
+
+	p := &parser{Parser: mockSchema}
+	op := &oas.OperationObject{Responses: map[string]*oas.ResponseObject{}}
+
+	require.NoError(t, p.parseOperationFromComment("pkg", "pkg", `@Param payload body any true "untyped body"`, op))
+	require.NotNil(t, op.RequestBody)
+	media := op.RequestBody.Content[oas.ContentTypeJson]
+	require.NotNil(t, media)
+	assert.Equal(t, "object", media.Schema.Type)
+	assert.Empty(t, media.Schema.Ref)
+
+	require.NoError(t, p.parseOperationFromComment("pkg", "pkg", `@Success 200 object any "untyped response"`, op))
+	respMedia := op.Responses["200"].Content[oas.ContentTypeJson]
+	require.NotNil(t, respMedia)
+	assert.Equal(t, "object", respMedia.Schema.Type)
+	assert.Empty(t, respMedia.Schema.Ref)
+
+	mockSchema.AssertExpectations(t)
 }

@@ -297,7 +297,8 @@
           "count": {
             "type": "integer",
             "default": 10,
-            "maximum": 100
+            "maximum": 100,
+            "minimum": 0
           },
           "legacy": {
             "type": "string",

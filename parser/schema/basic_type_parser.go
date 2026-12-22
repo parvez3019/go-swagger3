@@ -15,7 +15,7 @@ func (p *parser) parseBasicTypeSchemaObject(pkgPath string, pkgName string, type
 		return p.parseMapType(pkgPath, pkgName, typeName, schemaObject)
 	} else if typeName == "time.Time" {
 		return p.parseTimeType(schemaObject)
-	} else if strings.HasPrefix(typeName, "interface{}") {
+	} else if utils.IsInterfaceType(typeName) || strings.HasPrefix(typeName, "interface{}") {
 		return p.parseInterfaceType()
 	} else if utils.IsGoTypeOASType(typeName) {
 		return p.parseBasicGoType(schemaObject, typeName)

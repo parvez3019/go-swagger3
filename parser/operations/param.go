@@ -69,13 +69,21 @@ func applyParamAttributes(parameterObject *oas.ParameterObject, remainder string
 		case "default":
 			parameterObject.Schema.Default = coerceScalar(value)
 		case "minimum":
-			parameterObject.Schema.Minimum = parseFloat(value)
+			if v := parseFloatPtr(value); v != nil {
+				parameterObject.Schema.Minimum = v
+			}
 		case "maximum":
-			parameterObject.Schema.Maximum = parseFloat(value)
+			if v := parseFloatPtr(value); v != nil {
+				parameterObject.Schema.Maximum = v
+			}
 		case "minlength":
-			parameterObject.Schema.MinLength = parseUintAttr(value)
+			if v := parseUintAttrPtr(value); v != nil {
+				parameterObject.Schema.MinLength = v
+			}
 		case "maxlength":
-			parameterObject.Schema.MaxLength = parseUintAttr(value)
+			if v := parseUintAttrPtr(value); v != nil {
+				parameterObject.Schema.MaxLength = v
+			}
 		case "format":
 			parameterObject.Schema.Format = value
 		case "collectionformat":
@@ -142,14 +150,21 @@ func coerceScalar(value string) interface{} {
 	return value
 }
 
-func parseFloat(value string) float64 {
-	f, _ := strconv.ParseFloat(value, 64)
-	return f
+func parseFloatPtr(value string) *float64 {
+	f, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return nil
+	}
+	return &f
 }
 
-func parseUintAttr(value string) uint {
-	u, _ := strconv.ParseUint(value, 10, 64)
-	return uint(u)
+func parseUintAttrPtr(value string) *uint {
+	u, err := strconv.ParseUint(value, 10, 64)
+	if err != nil {
+		return nil
+	}
+	v := uint(u)
+	return &v
 }
 
 func (p *parser) parseRequestBody(pkgPath string, pkgName string, operation *oas.OperationObject, parameterObject oas.ParameterObject, goType string, matches []string) error {
@@ -182,6 +197,10 @@ func (p *parser) parseGoBasicTypeOrStructType(pkgPath string, pkgName string, op
 	}
 	if utils.IsBasicGoType(typeName) {
 		operation.RequestBody.Content[contentType] = &oas.MediaTypeObject{Schema: oas.SchemaObject{Type: "string"}}
+		return nil
+	}
+	if utils.IsInterfaceType(typeName) {
+		operation.RequestBody.Content[contentType] = &oas.MediaTypeObject{Schema: oas.SchemaObject{Type: "object"}}
 		return nil
 	}
 	operation.RequestBody.Content[contentType] = &oas.MediaTypeObject{Schema: oas.SchemaObject{Ref: utils.AddSchemaRefLinkPrefix(typeName)}}

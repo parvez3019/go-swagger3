@@ -301,11 +301,11 @@ Supported tags:
 | `description`, `title`, `example`, `default` | Field comments are also used as descriptions |
 | `type`, `format`, `swaggertype` | Override the inferred type; also `go-swagger3:"type=…"` |
 | `required` | |
-| `enum`, `$ref` | See [Enums](#enums) |
-| `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum` | Numbers |
+| `enum`, `$ref` | See [Enums](#enums); values are coerced for integer, number and boolean fields |
+| `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` | Numbers (`0` bounds are preserved) |
 | `minLength`, `maxLength`, `pattern` | Strings |
 | `minItems`, `maxItems`, `uniqueItems` | Arrays |
-| `minProperties`, `maxProperties`, `additionalProperties` | Objects; maps become `additionalProperties` |
+| `minProperties`, `maxProperties`, `additionalProperties` | Objects (`"true"` / `"false"`); maps become `additionalProperties` |
 | `nullable`, `readOnly`, `writeOnly`, `deprecated` | Booleans; pointer fields are `nullable` |
 | `oneOf`, `anyOf`, `allOf`, `discriminator` | Polymorphic schemas |
 | `skip` | `skip:"true"` leaves the field out; also `go-swagger3:"-"` |

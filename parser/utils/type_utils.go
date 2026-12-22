@@ -12,12 +12,12 @@ var GoTypesOASFormats = map[string]string{
 	"uint":    "int64",
 	"uint8":   "int64",
 	"uint16":  "int64",
-	"uint32":  "int64",
+	"uint32":  "int32",
 	"uint64":  "int64",
 	"int":     "int64",
 	"int8":    "int64",
 	"int16":   "int64",
-	"int32":   "int64",
+	"int32":   "int32",
 	"int64":   "int64",
 	"float32": "float",
 	"float64": "double",
@@ -96,7 +96,7 @@ func IsMainFile(path string) bool {
 }
 
 func IsInterfaceType(typeName string) bool {
-	return strings.EqualFold(typeName, "interface{}")
+	return strings.EqualFold(typeName, "interface{}") || typeName == "any"
 }
 
 func IsEnumType(name string) bool {

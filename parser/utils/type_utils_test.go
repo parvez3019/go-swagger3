@@ -44,7 +44,14 @@ func TestGetModuleNameFromGoMod(t *testing.T) {
 func TestTypePredicates(t *testing.T) {
 	assert.True(t, IsInterfaceType("interface{}"))
 	assert.True(t, IsInterfaceType("INTERFACE{}"))
-	assert.False(t, IsInterfaceType("any"))
+	assert.True(t, IsInterfaceType("any"))
+	assert.False(t, IsInterfaceType("Any"))
+	assert.False(t, IsInterfaceType("string"))
+
+	assert.Equal(t, "int32", GoTypesOASFormats["int32"])
+	assert.Equal(t, "int32", GoTypesOASFormats["uint32"])
+	assert.Equal(t, "int64", GoTypesOASFormats["int64"])
+	assert.Equal(t, "int64", GoTypesOASFormats["uint64"])
 
 	assert.True(t, IsEnumType("CountriesEnum"))
 	assert.False(t, IsEnumType("Country"))
