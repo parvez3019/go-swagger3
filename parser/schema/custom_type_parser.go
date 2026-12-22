@@ -363,7 +363,7 @@ astFieldsLoop:
 					p.Debug(err)
 					return
 				}
-			} else if strings.HasPrefix(typeAsString, "interface{}") {
+			} else if utils.IsInterfaceType(typeAsString) || strings.HasPrefix(typeAsString, "interface{}") {
 				fieldSchema, err = p.ParseSchemaObject(pkgPath, pkgName, typeAsString)
 				if err != nil {
 					p.Debug(err)
@@ -463,6 +463,7 @@ astFieldsLoop:
 			p.addReference(astFieldTag, fieldSchema)
 			p.addEnum(astFieldTag, fieldSchema)
 			p.addTitle(astFieldTag, fieldSchema)
+			p.addMultipleOf(astFieldTag, fieldSchema)
 			p.addMaxLimit(astFieldTag, fieldSchema)
 			p.addIsExclusiveMaximum(astFieldTag, fieldSchema)
 			p.addMinimumLimit(astFieldTag, fieldSchema)
@@ -516,7 +517,7 @@ astFieldsLoop:
 				p.Debug(err)
 				return
 			}
-		} else if strings.HasPrefix(typeAsString, "interface{}") {
+		} else if utils.IsInterfaceType(typeAsString) || strings.HasPrefix(typeAsString, "interface{}") {
 			fieldSchema, err = p.ParseSchemaObject(pkgPath, pkgName, typeAsString)
 			if err != nil {
 				p.Debug(err)
@@ -722,20 +723,23 @@ func (p *parser) addNullable(astFieldTag reflect.StructTag, fieldSchema *SchemaO
 }
 
 func (p *parser) addAdditionalProperties(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
-	if additionalProperties := astFieldTag.Get("additionalProperties"); additionalProperties == "true" {
+	switch astFieldTag.Get("additionalProperties") {
+	case "true":
 		fieldSchema.AdditionalProperties = true
+	case "false":
+		fieldSchema.AdditionalProperties = false
 	}
 }
 
 func (p *parser) addMinProperties(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
 	if minProperties := astFieldTag.Get("minProperties"); minProperties != "" {
-		fieldSchema.MinProperties = parseUint(minProperties)
+		fieldSchema.MinProperties = parseUintPtr(minProperties)
 	}
 }
 
 func (p *parser) addMaxProperties(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
 	if maxProperties := astFieldTag.Get("maxProperties"); maxProperties != "" {
-		fieldSchema.MaxProperties = parseUint(maxProperties)
+		fieldSchema.MaxProperties = parseUintPtr(maxProperties)
 	}
 }
 
@@ -747,13 +751,13 @@ func (p *parser) addUniqueItems(astFieldTag reflect.StructTag, fieldSchema *Sche
 
 func (p *parser) addMinItems(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
 	if minItems := astFieldTag.Get("minItems"); minItems != "" {
-		fieldSchema.MinItems = parseUint(minItems)
+		fieldSchema.MinItems = parseUintPtr(minItems)
 	}
 }
 
 func (p *parser) addMaxItems(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
 	if maxItems := astFieldTag.Get("maxItems"); maxItems != "" {
-		fieldSchema.MaxItems = parseUint(maxItems)
+		fieldSchema.MaxItems = parseUintPtr(maxItems)
 	}
 }
 
@@ -765,13 +769,13 @@ func (p *parser) addPattern(astFieldTag reflect.StructTag, fieldSchema *SchemaOb
 
 func (p *parser) addMinLength(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
 	if minLength := astFieldTag.Get("minLength"); minLength != "" {
-		fieldSchema.MinLength = parseUint(minLength)
+		fieldSchema.MinLength = parseUintPtr(minLength)
 	}
 }
 
 func (p *parser) addMaxLength(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
 	if maxLength := astFieldTag.Get("maxLength"); maxLength != "" {
-		fieldSchema.MaxLength = parseUint(maxLength)
+		fieldSchema.MaxLength = parseUintPtr(maxLength)
 	}
 }
 
@@ -783,7 +787,7 @@ func (p *parser) addIsExclusiveMinimum(astFieldTag reflect.StructTag, fieldSchem
 
 func (p *parser) addMinimumLimit(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
 	if minimum := astFieldTag.Get("minimum"); minimum != "" {
-		fieldSchema.Minimum = parseFloat64(minimum)
+		fieldSchema.Minimum = parseFloat64Ptr(minimum)
 	}
 }
 
@@ -795,7 +799,15 @@ func (p *parser) addIsExclusiveMaximum(astFieldTag reflect.StructTag, fieldSchem
 
 func (p *parser) addMaxLimit(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
 	if maximum := astFieldTag.Get("maximum"); maximum != "" {
-		fieldSchema.Maximum = parseFloat64(maximum)
+		fieldSchema.Maximum = parseFloat64Ptr(maximum)
+	}
+}
+
+func (p *parser) addMultipleOf(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
+	if multipleOf := astFieldTag.Get("multipleOf"); multipleOf != "" {
+		if v := parseFloat64Ptr(multipleOf); v != nil && *v > 0 {
+			fieldSchema.MultipleOf = v
+		}
 	}
 }
 
@@ -807,7 +819,7 @@ func (p *parser) addTitle(astFieldTag reflect.StructTag, fieldSchema *SchemaObje
 
 func (p *parser) addEnum(astFieldTag reflect.StructTag, fieldSchema *SchemaObject) {
 	if enumValues := astFieldTag.Get("enum"); enumValues != "" {
-		fieldSchema.Enum = parseEnumValues(enumValues)
+		fieldSchema.Enum = parseEnumValues(enumValues, fieldSchema.Type)
 	}
 }
 
@@ -1040,30 +1052,48 @@ func (p *parser) getTypeAsString(fieldType interface{}) string {
 	return fmt.Sprint(fieldType)
 }
 
-func parseEnumValues(enumString string) interface{} {
+func parseEnumValues(enumString, fieldType string) interface{} {
 	var result []interface{}
 	for _, currentEnumValue := range strings.Split(enumString, EnumValueSeparator) {
-		result = append(result, currentEnumValue)
+		result = append(result, coerceEnumValue(currentEnumValue, fieldType))
 	}
 	return result
 }
 
-func parseUint(uintString string) uint {
-	value, err := strconv.ParseUint(uintString, 10, 64)
-	if err != nil {
-		value = 0
+func coerceEnumValue(raw, fieldType string) interface{} {
+	trimmed := strings.TrimSpace(raw)
+	switch fieldType {
+	case "integer":
+		if v, err := strconv.Atoi(trimmed); err == nil {
+			return v
+		}
+	case "number":
+		if v, err := strconv.ParseFloat(trimmed, 64); err == nil {
+			return v
+		}
+	case "boolean":
+		if v, err := strconv.ParseBool(trimmed); err == nil {
+			return v
+		}
 	}
-
-	return uint(value)
+	return raw
 }
 
-func parseFloat64(float64String string) float64 {
+func parseUintPtr(uintString string) *uint {
+	value, err := strconv.ParseUint(uintString, 10, 64)
+	if err != nil {
+		return nil
+	}
+	u := uint(value)
+	return &u
+}
+
+func parseFloat64Ptr(float64String string) *float64 {
 	value, err := strconv.ParseFloat(float64String, 64)
 	if err != nil {
-		value = 0
+		return nil
 	}
-
-	return value
+	return &value
 }
 
 type DECL struct {
